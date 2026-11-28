@@ -2,6 +2,15 @@ import { estimateSupplyQuantity } from "@/modules/classes/mtu";
 import { MTU_CATALOG_SEED } from "@/modules/reference/constants";
 import { type ReportPeriod, validateReportPeriod } from "./period";
 
+const issuerLabels = {
+  winchester: "Winchester TEI",
+  aha: "AHA",
+  naemt: "NAEMT",
+  other: "Other",
+  unrecorded: "No issuer recorded",
+} as const;
+type ExternalIssuer = "aha" | "naemt" | "other";
+
 export interface ReportClass {
   id: string;
   name: string | null;
@@ -12,20 +21,17 @@ export interface ReportClass {
   siteAddress: string | null;
   hostAgency: string;
   courseNumber: string | null;
-  instructorCount: number;
+  studentCount: number;
+  issueInternalCert: boolean;
+  emsIssuer: ExternalIssuer | null;
+  fireIssuer: ExternalIssuer | null;
+  instructors: { userId: string; name: string; mtuInstructor: boolean }[];
   components: {
     startsAt: string;
+    endsAt: string;
     creditedHours: number;
     title: string | null;
     trainingCode: string | null;
-  }[];
-  students: {
-    attendanceId: string;
-    name: string;
-    studentNumber: string | null;
-    agency: string;
-    guest: boolean;
-    removedAt: string | null;
   }[];
   items: {
     itemId: string;
@@ -53,10 +59,27 @@ export function isReportClassInPeriod(row: ReportClass, period: ReportPeriod) {
   return (
     row.mtuSelected &&
     row.status !== "cancelled" &&
-    row.students.some((student) => student.removedAt === null) &&
+    row.studentCount > 0 &&
     startsAt >= period.from.getTime() &&
     startsAt < period.to.getTime()
   );
+}
+
+function scheduledMilliseconds(components: ReportClass["components"]) {
+  const intervals = components
+    .map(({ startsAt, endsAt }) => ({
+      start: Date.parse(startsAt),
+      end: Date.parse(endsAt),
+    }))
+    .filter(({ start, end }) => end > start)
+    .sort((a, b) => a.start - b.start);
+  let total = 0;
+  let coveredUntil = Number.NEGATIVE_INFINITY;
+  for (const { start, end } of intervals) {
+    total += Math.max(0, end - Math.max(start, coveredUntil));
+    coveredUntil = Math.max(end, coveredUntil);
+  }
+  return total;
 }
 
 export function aggregateMtuSummary(
@@ -68,13 +91,6 @@ export function aggregateMtuSummary(
     .filter((row) => isReportClassInPeriod(row, period))
     .map((row) => ({
       ...row,
-      students: row.students
-        .filter((student) => student.removedAt === null)
-        .sort(
-          (a, b) =>
-            a.name.localeCompare(b.name) ||
-            a.attendanceId.localeCompare(b.attendanceId),
-        ),
       classDate: new Date(
         Math.min(
           ...row.components.map((component) =>
@@ -116,9 +132,36 @@ export function aggregateMtuSummary(
   >();
   const equipment = new Map<
     string,
-    { itemId: string; name: string; uses: number }
+    { itemId: string; name: string; uses: number; milliseconds: number }
   >();
+  const instructors = new Map<
+    string,
+    { userId: string; name: string; classes: number; hours: number }
+  >();
+  const issuerClasses = new Map<keyof typeof issuerLabels, typeof classes>();
   for (const row of classes) {
+    for (const { userId, name, mtuInstructor } of row.instructors) {
+      if (!mtuInstructor) continue;
+      const total = instructors.get(userId) ?? {
+        userId,
+        name,
+        classes: 0,
+        hours: 0,
+      };
+      total.classes += 1;
+      total.hours += row.hours;
+      instructors.set(userId, total);
+    }
+    const issuer =
+      row.emsIssuer ??
+      row.fireIssuer ??
+      (row.issueInternalCert ? "winchester" : "unrecorded");
+    const grouped = issuerClasses.get(issuer) ?? [];
+    grouped.push(row);
+    issuerClasses.set(issuer, grouped);
+
+    const duration = scheduledMilliseconds(row.components);
+    const countedEquipment = new Set<string>();
     for (const item of row.items) {
       if (item.kind === "transport") {
         const total = transportation.get(item.itemId) ?? {
@@ -144,19 +187,25 @@ export function aggregateMtuSummary(
         const estimated =
           item.source === "suggested" && row.status !== "finalized";
         const quantity = estimated
-          ? estimateSupplyQuantity(item, row.students.length)
+          ? estimateSupplyQuantity(item, row.studentCount)
           : item.quantity;
         if (estimated) total.estimatedClasses += 1;
         if (quantity === null) total.missingQuantity += 1;
         else total.quantity = round(total.quantity + quantity);
         supplies.set(item.itemId, total);
-      } else if (item.kind === "equipment") {
+      } else if (
+        item.kind === "equipment" &&
+        !countedEquipment.has(item.itemId)
+      ) {
+        countedEquipment.add(item.itemId);
         const total = equipment.get(item.itemId) ?? {
           itemId: item.itemId,
           name: item.name,
           uses: 0,
+          milliseconds: 0,
         };
         total.uses += 1;
+        total.milliseconds += duration;
         equipment.set(item.itemId, total);
       }
     }
@@ -179,39 +228,41 @@ export function aggregateMtuSummary(
   }
   const byName = (a: { name: string }, b: { name: string }) =>
     a.name.localeCompare(b.name);
-  const locations = new Map<
-    string,
-    { name: string; address: string | null; classes: typeof classes }
-  >();
-  for (const row of classes) {
-    const key = row.siteId ?? "no-site";
-    const location = locations.get(key) ?? {
-      name: row.siteName ?? "Online / no training site",
-      address: row.siteAddress,
-      classes: [],
-    };
-    location.classes.push(row);
-    locations.set(key, location);
-  }
   return {
     period,
     classes,
     totals: {
       classes: classes.length,
       instructorHours: round(
-        classes.reduce((sum, row) => sum + row.hours * row.instructorCount, 0),
+        classes.reduce(
+          (sum, row) => sum + row.hours * row.instructors.length,
+          0,
+        ),
       ),
       studentHours: round(
-        classes.reduce((sum, row) => sum + row.hours * row.students.length, 0),
+        classes.reduce((sum, row) => sum + row.hours * row.studentCount, 0),
       ),
-      students: classes.reduce((sum, row) => sum + row.students.length, 0),
+      students: classes.reduce((sum, row) => sum + row.studentCount, 0),
       sites: new Set(classes.flatMap((row) => (row.siteId ? [row.siteId] : [])))
         .size,
     },
     transportation: transportLines.sort(byName),
     supplies: [...supplies.values()].sort(byName),
-    equipment: [...equipment.values()].sort(byName),
-    locations: [...locations.values()].sort(byName),
+    equipment: [...equipment.values()]
+      .sort(byName)
+      .map(({ milliseconds, ...item }) => ({
+        ...item,
+        hours: round(milliseconds / 3_600_000),
+      })),
+    instructors: [...instructors.values()]
+      .sort((a, b) => byName(a, b) || a.userId.localeCompare(b.userId))
+      .map((instructor) => ({ ...instructor, hours: round(instructor.hours) })),
+    issuerGroups: (Object.keys(issuerLabels) as (keyof typeof issuerLabels)[])
+      .filter((issuer) => issuerClasses.has(issuer))
+      .map((issuer) => ({
+        label: issuerLabels[issuer],
+        classes: issuerClasses.get(issuer) ?? [],
+      })),
   };
 }
 
