@@ -15,6 +15,9 @@ import {
   updateClassMtuUsage,
 } from "../../src/modules/classes/services";
 import { decryptCredential } from "../../src/modules/reference/crypto";
+import { aggregateMtuSummary } from "../../src/modules/reports/mtu-summary";
+import { parseReportPeriod } from "../../src/modules/reports/period";
+import { queryMtuSummary } from "../../src/modules/reports/query";
 import { ROLE_CODES } from "../../src/modules/staff-auth/permissions";
 import { seedReferenceData } from "../../src/server/db/reference-seed";
 import * as schema from "../../src/server/db/schema";
@@ -22,14 +25,20 @@ import {
   agencies,
   attendance,
   attendanceReportingContexts,
+  classGuests,
+  classInstructors,
+  classMtuUsageItems,
   finalizationReportingStatuses,
   finalizationRevisions,
+  mtuCatalogItems,
   reportingRequirementSets,
   reportingRequirements,
   reportingSystems,
   students,
   trainingClasses,
+  trainingCodes,
   trainingSites,
+  users,
 } from "../../src/server/db/schema";
 import { seedFoundation } from "../../src/server/db/seed";
 import { createStaffUser } from "./support/fixtures";
@@ -161,6 +170,118 @@ afterAll(async () => {
 });
 
 describeDatabase("reporting destinations", () => {
+  it("loads one operational MTU report row without student identities", async () => {
+    if (!pool) throw new Error("TEST_DATABASE_URL is required.");
+    const db = drizzle(pool, { schema });
+    const suffix = crypto.randomUUID();
+    const { systemId, setId } = await activeSetId(db, "mtu");
+    const { systemId: fireSystemId } = await activeSetId(db, "fire");
+    const { classId, instructor, agency } = await createClassFixture(
+      db,
+      suffix,
+      [systemId, fireSystemId],
+    );
+    await addActiveAttendance(db, {
+      classId,
+      agencyId: agency.id,
+      requirementSetId: setId,
+    });
+    const guests = await db
+      .insert(classGuests)
+      .values([
+        { classId, firstName: "Private", lastName: "Guest" },
+        { classId, firstName: "Removed", lastName: "Guest" },
+      ])
+      .returning({ id: classGuests.id });
+    const signedInAt = new Date("2026-09-10T13:00:00Z");
+    await db.insert(attendance).values(
+      guests.map(({ id }, index) => ({
+        classId,
+        guestId: id,
+        agencyId: agency.id,
+        creditedHours: "4",
+        idempotencyKey: crypto.randomUUID(),
+        payloadFingerprint: "fixture",
+        signedInAt,
+        ...(index === 1
+          ? {
+              removedAt: new Date("2026-09-10T14:00:00Z"),
+              removedByUserId: instructor.id,
+              removalReason: "Fixture removal",
+            }
+          : {}),
+      })),
+    );
+    const additional = await createUser(
+      db,
+      `${suffix}-additional`,
+      ROLE_CODES.INSTRUCTOR,
+    );
+    await db
+      .update(users)
+      .set({ mtuInstructor: true })
+      .where(eq(users.id, additional.id));
+    await db
+      .insert(classInstructors)
+      .values({ classId, userId: additional.id });
+    const equipment = await db
+      .select({ id: mtuCatalogItems.id })
+      .from(mtuCatalogItems)
+      .where(eq(mtuCatalogItems.kind, "equipment"))
+      .limit(2);
+    expect(equipment).toHaveLength(2);
+    await db
+      .insert(classMtuUsageItems)
+      .values(equipment.map(({ id }) => ({ classId, itemId: id })));
+    const [category] = await db
+      .insert(trainingCodes)
+      .values({
+        kind: "ems",
+        code: suffix,
+        title: "Test course issuer",
+        sourceRevision: "integration",
+        externalCertIssuer: "aha",
+      })
+      .returning({ id: trainingCodes.id });
+    if (!category) throw new Error("Missing issuer fixture.");
+    await db
+      .update(trainingClasses)
+      .set({
+        emsCategoryId: category.id,
+        status: "finalized",
+      })
+      .where(eq(trainingClasses.id, classId));
+    const period = parseReportPeriod("2026-09-10", "2026-09-10");
+    const load = async () =>
+      (await queryMtuSummary(db, period)).filter(({ id }) => id === classId);
+    const rows = await load();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      studentCount: 2,
+      emsIssuer: "aha",
+      issueInternalCert: true,
+      instructors: expect.arrayContaining([
+        expect.objectContaining({ userId: additional.id, mtuInstructor: true }),
+      ]),
+      components: [expect.objectContaining({ endsAt: expect.any(String) })],
+    });
+    expect(rows[0]?.instructors).toHaveLength(2);
+    expect(rows[0]?.items).toHaveLength(2);
+    expect(JSON.stringify(rows)).not.toMatch(
+      /Private Guest|Removed Guest|Ada Lovelace|attendanceId/,
+    );
+    expect(aggregateMtuSummary(rows, period).issuerGroups[0]?.label).toBe(
+      "AHA",
+    );
+    await db
+      .update(trainingCodes)
+      .set({ externalCertIssuer: "naemt" })
+      .where(eq(trainingCodes.id, category.id));
+    expect(
+      aggregateMtuSummary(await load(), period).issuerGroups[0]?.label,
+    ).toBe("NAEMT");
+  });
+
   it("deactivates FEMA and activates MTU with an empty requirement set", async () => {
     if (!pool) throw new Error("TEST_DATABASE_URL is required.");
     const db = drizzle(pool, { schema });
