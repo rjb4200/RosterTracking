@@ -1,5 +1,5 @@
 import { PgDialect } from "drizzle-orm/pg-core";
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, PDFPage } from "pdf-lib";
 import { describe, expect, it, vi } from "vitest";
 import { parseDepartmentDateTime } from "@/modules/classes/time";
 import type { Database } from "@/server/db/client";
@@ -26,45 +26,28 @@ function fixture(overrides: Partial<ReportClass> = {}): ReportClass {
     siteAddress: "100 Main St",
     hostAgency: "Fire Department",
     courseNumber: "EMS-101",
-    instructorCount: 2,
+    studentCount: 2,
+    issueInternalCert: true,
+    emsIssuer: null,
+    fireIssuer: null,
+    instructors: [
+      { userId: "a", name: "Sam Instructor", mtuInstructor: true },
+      { userId: "b", name: "Sam Instructor", mtuInstructor: true },
+    ],
     components: [
       {
         startsAt: "2026-03-05T14:00:00Z",
+        endsAt: "2026-03-05T15:30:00Z",
         creditedHours: 2,
         title: "Airway",
         trainingCode: "101",
       },
       {
         startsAt: "2026-03-06T14:00:00Z",
+        endsAt: "2026-03-06T15:30:00Z",
         creditedHours: 3,
         title: "Trauma",
         trainingCode: "102",
-      },
-    ],
-    students: [
-      {
-        attendanceId: "a",
-        name: "Alex Student",
-        studentNumber: "100",
-        agency: "Fire Department",
-        guest: false,
-        removedAt: null,
-      },
-      {
-        attendanceId: "b",
-        name: "Guest Learner",
-        studentNumber: null,
-        agency: "EMS",
-        guest: true,
-        removedAt: null,
-      },
-      {
-        attendanceId: "c",
-        name: "Removed Student",
-        studentNumber: null,
-        agency: "EMS",
-        guest: false,
-        removedAt: "2026-03-06T15:00:00Z",
       },
     ],
     items: [],
@@ -129,8 +112,7 @@ describe("MTU scope and totals", () => {
       { mtuSelected: false },
       { status: "cancelled" },
       { components: [] },
-      { students: [] },
-      { students: fixture().students.filter((s) => s.removedAt) },
+      { studentCount: 0 },
     ])
       expect(isReportClassInPeriod(fixture(overrides), period)).toBe(false);
   });
@@ -141,6 +123,7 @@ describe("MTU scope and totals", () => {
       title: "Earlier component",
       trainingCode: null,
       startsAt: "2026-02-28T14:00:00Z",
+      endsAt: "2026-02-28T15:00:00Z",
     });
     expect(isReportClassInPeriod(row, period)).toBe(false);
   });
@@ -152,6 +135,7 @@ describe("MTU scope and totals", () => {
         title: null,
         trainingCode: null,
         startsAt: period.from.toISOString(),
+        endsAt: new Date(period.from.getTime() + 3_600_000).toISOString(),
       },
     ];
     expect(isReportClassInPeriod(row, period)).toBe(true);
@@ -175,19 +159,27 @@ describe("MTU scope and totals", () => {
       students: 6,
       sites: 1,
     });
-    expect(result.locations).toHaveLength(2);
-    expect(result.classes[0]?.students.map((student) => student.name)).toEqual([
-      "Alex Student",
-      "Guest Learner",
-    ]);
-    expect(input[0]?.students).toHaveLength(3);
   });
-  it("counts every assigned instructor, including additional instructors", () => {
+  it("counts every assignment in the totals and groups designated instructors by ID", () => {
+    const [first, second] = fixture().instructors;
+    if (!first || !second) throw new Error("Missing instructor fixture");
+    const nonMtu = { userId: "c", name: "Other", mtuInstructor: false };
     const result = aggregateMtuSummary(
-      [fixture({ instructorCount: 3 })],
+      [
+        fixture({ instructors: [first, second, nonMtu] }),
+        fixture({ id: "b", instructors: [nonMtu, first] }),
+      ],
       period,
     );
-    expect(result.totals.instructorHours).toBe(15);
+    expect(result.totals.instructorHours).toBe(25);
+    expect(result.instructors).toEqual([
+      { userId: "a", name: first.name, classes: 2, hours: 10 },
+      { userId: "b", name: second.name, classes: 1, hours: 5 },
+    ]);
+    expect(
+      aggregateMtuSummary([fixture({ instructors: [nonMtu] })], period)
+        .instructors,
+    ).toEqual([]);
   });
   it("keeps empty totals and the three zero transport lines", () => {
     const summary = aggregateMtuSummary([], period);
@@ -204,7 +196,8 @@ describe("MTU scope and totals", () => {
         (line) => line.miles === 0 && line.uses === 0,
       ),
     ).toBe(true);
-    expect(summary.locations).toEqual([]);
+    expect(summary.instructors).toEqual([]);
+    expect(summary.issuerGroups).toEqual([]);
     expect(summary.supplies).toEqual([]);
     expect(summary.equipment).toEqual([]);
   });
@@ -311,12 +304,75 @@ describe("catalog aggregation", () => {
       estimatedClasses: 1,
       missingQuantity: 1,
     });
-    expect(result.equipment[0]?.uses).toBe(2);
+    expect(result.equipment[0]).toMatchObject({ uses: 2, hours: 6 });
     expect(result.classes.find((row) => row.id === "class-a")).toMatchObject({
       equipmentUsed: "Custom trainer",
       mileage: "about forty miles",
       usedSupplies: "Tape",
     });
+  });
+  it("sums scheduled equipment time without gaps, overlaps, or duplicate uses", () => {
+    const equipment = item({ kind: "equipment", name: "Mannequin" });
+    const [first, second] = fixture().components;
+    if (!first || !second) throw new Error("Missing component fixture");
+    const result = aggregateMtuSummary(
+      [
+        fixture({
+          items: [equipment, equipment],
+          components: [
+            first,
+            second,
+            {
+              ...first,
+              startsAt: "2026-03-05T15:00:00Z",
+              endsAt: "2026-03-05T16:00:00Z",
+            },
+          ],
+        }),
+        fixture({ id: "b", equipmentUsed: "Uncataloged trainer" }),
+      ],
+      period,
+    );
+    expect(result.equipment).toEqual([
+      { itemId: equipment.itemId, name: equipment.name, uses: 1, hours: 3.5 },
+    ]);
+  });
+});
+
+describe("certification issuer grouping", () => {
+  it("uses category precedence without inferring issuers from class titles", () => {
+    const result = aggregateMtuSummary(
+      [
+        fixture({ emsIssuer: "aha", fireIssuer: "other" }),
+        fixture({ id: "b", fireIssuer: "naemt", issueInternalCert: false }),
+        fixture({ id: "c", emsIssuer: "other" }),
+        fixture({ id: "d", name: "ACLS" }),
+        fixture({ id: "e", name: "PALS", issueInternalCert: false }),
+      ],
+      period,
+    );
+    expect(
+      result.issuerGroups.map(({ label, classes }) => [
+        label,
+        classes.map(({ id }) => id),
+      ]),
+    ).toEqual([
+      ["Winchester TEI", ["d"]],
+      ["AHA", ["class-a"]],
+      ["NAEMT", ["b"]],
+      ["Other", ["c"]],
+      ["No issuer recorded", ["e"]],
+    ]);
+  });
+  it("classifies finalized classes using the issuer supplied by the current query", () => {
+    const row = fixture({ status: "finalized", emsIssuer: "aha" });
+    expect(aggregateMtuSummary([row], period).issuerGroups[0]?.label).toBe(
+      "AHA",
+    );
+    expect(
+      aggregateMtuSummary([{ ...row, emsIssuer: "other" }], period)
+        .issuerGroups[0]?.label,
+    ).toBe("Other");
   });
 });
 
@@ -330,6 +386,16 @@ describe("live query and registry", () => {
     expect(query.sql).toContain("min(cc.starts_at)");
     expect(query.sql).toContain("c.status <> 'cancelled'");
     expect(query.sql).toContain("a.removed_at is null");
+    expect(query.sql).toContain("roster.student_count > 0");
+    expect(query.sql).toContain("count(*)::int as student_count");
+    expect(query.sql).not.toMatch(
+      /class_guests|student_id|student_number|guest_id|attendanceId/,
+    );
+    expect(query.sql).toContain("cc.ends_at");
+    expect(query.sql).toContain("u.mtu_instructor");
+    expect(query.sql).toContain("where ci.class_id = c.id");
+    expect(query.sql).toContain("ems.external_cert_issuer");
+    expect(query.sql).toContain("order by cc.position, cc.id");
     expect(query.sql).toContain("rs.code = 'mtu'");
     expect(query.sql).toContain("u.mileage::float8");
     expect(query.sql).not.toContain("a.credited_hours");
@@ -361,17 +427,46 @@ describe("PDF rendering", () => {
     for (const page of document.getPages())
       expect(page.getSize()).toEqual({ width: 612, height: 792 });
   });
-  it("paginates a large roster and safely wraps long and unsupported text", async () => {
+  it("renders the revised sections and omits individual attendance", async () => {
+    const drawText = vi.spyOn(PDFPage.prototype, "drawText");
+    try {
+      const row = {
+        ...fixture({
+          emsIssuer: "aha",
+          items: [item({ kind: "equipment", name: "Training Manikin" })],
+        }),
+        students: [{ name: "Private Student", studentNumber: "PRIVATE-ID" }],
+      };
+      await renderMtuSummaryPdf(aggregateMtuSummary([row], period));
+      const text = drawText.mock.calls.map(([value]) => value).join("\n");
+      for (const label of [
+        "ALL INSTRUCTOR HOURS",
+        "MTU Instructor Hours",
+        "Sam Instructor",
+        "CLASSES TAUGHT",
+        "CLASS USES",
+        "HOURS USED",
+        "Training Manikin",
+        "Certification Issuer",
+        "AHA",
+        "EMS-101",
+      ])
+        expect(text).toContain(label);
+      expect(text).not.toMatch(
+        /Private Student|PRIVATE-ID|Locations and Students|AGENCY \/ ID/,
+      );
+    } finally {
+      drawText.mockRestore();
+    }
+  });
+  it("paginates a large instructor list and safely wraps long and unsupported text", async () => {
     const row = fixture({
       name: "Long course ".repeat(4),
       equipmentUsed: "X".repeat(40000),
-      students: Array.from({ length: 180 }, (_, index) => ({
-        studentNumber: null,
-        agency: "EMS",
-        guest: true,
-        removedAt: null,
-        attendanceId: String(index),
-        name: `Student ${index} \u6d4b\u8bd5 \ud83d\ude80`,
+      instructors: Array.from({ length: 180 }, (_, index) => ({
+        userId: String(index),
+        mtuInstructor: true,
+        name: `Instructor ${index} \u6d4b\u8bd5 \ud83d\ude80`,
       })),
     });
     const document = await PDFDocument.load(

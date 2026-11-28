@@ -60,7 +60,7 @@ export async function renderMtuSummaryPdf(
     y -= 6;
   };
   const metrics = [
-    ["INSTRUCTOR HOURS", summary.totals.instructorHours],
+    ["ALL INSTRUCTOR HOURS", summary.totals.instructorHours],
     ["STUDENT HOURS", summary.totals.studentHours],
     ["STUDENT SIGN-INS", summary.totals.students],
     ["TRAINING SITES", summary.totals.sites],
@@ -178,36 +178,20 @@ export async function renderMtuSummaryPdf(
       ]
         .filter(Boolean)
         .join("; "),
-      `${getDepartmentCalendarDate(row.classDate)}; ${row.siteName ?? "Online / no site"}; Host: ${row.hostAgency}`,
-      `${number(row.hours)} hours; ${row.instructorCount} instructors; ${row.students.length} students; ${row.status}`,
+      `${getDepartmentCalendarDate(row.classDate)}; ${row.siteName ?? "Online / no site"}${row.siteAddress ? ` - ${row.siteAddress}` : ""}; Host: ${row.hostAgency}`,
+      `${number(row.hours)} hours; ${row.instructors.length} instructors; ${row.studentCount} students; ${row.status}`,
     ]),
   );
-  if (!summary.locations.length)
-    table(
-      "03 / Locations and Students",
-      ["STUDENT", "COURSE / DATE", "AGENCY / ID"],
-      [170, 190, 168],
-      [],
-    );
-  for (const [index, location] of summary.locations.entries()) {
-    if (y < 180) nextPage();
-    paragraph(
-      `${index === 0 ? "03 / Locations and Students: " : "Location: "}${location.name}${location.address ? ` - ${location.address}` : ""}`,
-      10,
-    );
-    table(
-      "Attendance",
-      ["STUDENT", "COURSE / DATE", "AGENCY / ID"],
-      [170, 190, 168],
-      location.classes.flatMap((row) =>
-        row.students.map((student) => [
-          `${student.name}${student.guest ? " (guest)" : ""}`,
-          `${row.name || "Untitled class"}; ${getDepartmentCalendarDate(row.classDate)}`,
-          `${student.agency}${student.studentNumber ? `; #${student.studentNumber}` : ""}`,
-        ]),
-      ),
-    );
-  }
+  table(
+    "03 / MTU Instructor Hours",
+    ["INSTRUCTOR", "CLASSES TAUGHT", "CREDITED HOURS"],
+    [288, 120, 120],
+    summary.instructors.map((instructor) => [
+      instructor.name,
+      number(instructor.classes),
+      number(instructor.hours),
+    ]),
+  );
   table(
     "04 / Supplies",
     ["SUPPLY", "QUANTITY / UNIT", "RECORD QUALITY"],
@@ -229,12 +213,36 @@ export async function renderMtuSummaryPdf(
   );
   table(
     "05 / Equipment Use",
-    ["EQUIPMENT", "CLASS USES"],
-    [420, 108],
-    summary.equipment.map((item) => [item.name, number(item.uses)]),
+    ["EQUIPMENT", "CLASS USES", "HOURS USED"],
+    [312, 108, 108],
+    summary.equipment.map((item) => [
+      item.name,
+      number(item.uses),
+      number(item.hours),
+    ]),
+  );
+  paragraph(
+    "Equipment hours use the scheduled duration of each class that recorded the item, not measured equipment time.",
   );
   table(
-    "06 / Off-Catalog Notes",
+    "06 / Certification Issuer",
+    ["ISSUER", "CLASS / COURSE NUMBER", "DATE"],
+    [145, 263, 120],
+    summary.issuerGroups.flatMap(({ label, classes }) =>
+      classes.map((row) => [
+        label,
+        [row.name || "Untitled class", row.courseNumber]
+          .filter(Boolean)
+          .join("; "),
+        getDepartmentCalendarDate(row.classDate),
+      ]),
+    ),
+  );
+  paragraph(
+    "Issuer reflects the current training category and class certificate settings, not certificate delivery.",
+  );
+  table(
+    "07 / Off-Catalog Notes",
     ["COURSE / DATE", "RECORDED TEXT"],
     [180, 348],
     summary.classes.flatMap((row) => {
