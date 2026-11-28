@@ -193,6 +193,7 @@ describeDatabase("reporting destinations", () => {
         { classId, firstName: "Removed", lastName: "Guest" },
       ])
       .returning({ id: classGuests.id });
+    const signedInAt = new Date("2026-09-10T13:00:00Z");
     await db.insert(attendance).values(
       guests.map(({ id }, index) => ({
         classId,
@@ -201,9 +202,10 @@ describeDatabase("reporting destinations", () => {
         creditedHours: "4",
         idempotencyKey: crypto.randomUUID(),
         payloadFingerprint: "fixture",
+        signedInAt,
         ...(index === 1
           ? {
-              removedAt: new Date(),
+              removedAt: new Date("2026-09-10T14:00:00Z"),
               removedByUserId: instructor.id,
               removalReason: "Fixture removal",
             }
