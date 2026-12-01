@@ -1,10 +1,9 @@
 "use client";
 
-import { useActionState } from "react";
-
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { usePreservedFormAction } from "@/components/ui/use-preserved-form-values";
 import { ROLE_CODES } from "@/modules/staff-auth/permissions";
 
 import { accountAction } from "./actions";
@@ -27,9 +26,18 @@ export function AccountDetailForm({
     mtuInstructor: boolean;
   };
 }) {
-  const [state, action, pending] = useActionState(accountAction, undefined);
+  const {
+    state,
+    formAction,
+    pending,
+    resetKey,
+    values: submitted,
+  } = usePreservedFormAction(accountAction, {
+    roleCode: account.roleCodes[0] ?? "",
+    isActive: String(account.isActive),
+  });
   return (
-    <form action={action} className="stack-form">
+    <form action={formAction} className="stack-form">
       <input type="hidden" name="operation" value="update" />
       <input type="hidden" name="userId" value={account.id} />
       <div className="form-grid">
@@ -54,10 +62,11 @@ export function AccountDetailForm({
         <div className="field">
           <Label htmlFor="roleCode">Account level</Label>
           <select
+            key={resetKey}
             id="roleCode"
             name="roleCode"
             className="select-input"
-            defaultValue={account.roleCodes[0]}
+            defaultValue={submitted.roleCode}
             required
           >
             {roles.map(([code, label]) => (
@@ -70,10 +79,11 @@ export function AccountDetailForm({
         <div className="field">
           <Label htmlFor="isActive">Status</Label>
           <select
+            key={resetKey}
             id="isActive"
             name="isActive"
             className="select-input"
-            defaultValue={String(account.isActive)}
+            defaultValue={submitted.isActive}
           >
             <option value="true">Active</option>
             <option value="false">Inactive</option>

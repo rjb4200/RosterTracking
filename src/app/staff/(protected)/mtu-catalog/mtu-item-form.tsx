@@ -1,10 +1,11 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { usePreservedFormAction } from "@/components/ui/use-preserved-form-values";
 import {
   MTU_CATALOG_KINDS,
   MTU_ROUNDING_MODES,
@@ -34,7 +35,15 @@ export function MtuItemForm({
     sortOrder: number;
   };
 }) {
-  const [state, formAction, pending] = useActionState(action, undefined);
+  const {
+    state,
+    formAction,
+    pending,
+    resetKey,
+    values: submitted,
+  } = usePreservedFormAction(action, {
+    rounding: values?.rounding ?? MTU_ROUNDING_MODES.CEIL,
+  });
   const [kind, setKind] = useState(values?.kind ?? MTU_CATALOG_KINDS.EQUIPMENT);
 
   return (
@@ -44,6 +53,7 @@ export function MtuItemForm({
         <div className="field">
           <Label htmlFor="kind">Kind</Label>
           <select
+            key={resetKey}
             id="kind"
             name="kind"
             className="select-input"
@@ -106,10 +116,11 @@ export function MtuItemForm({
             <div className="field">
               <Label htmlFor="rounding">Rounding</Label>
               <select
+                key={resetKey}
                 id="rounding"
                 name="rounding"
                 className="select-input"
-                defaultValue={values?.rounding ?? MTU_ROUNDING_MODES.CEIL}
+                defaultValue={submitted.rounding}
               >
                 <option value={MTU_ROUNDING_MODES.CEIL}>Round up</option>
                 <option value={MTU_ROUNDING_MODES.EXACT}>Exact</option>

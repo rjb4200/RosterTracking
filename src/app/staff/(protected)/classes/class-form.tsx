@@ -1,10 +1,11 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { usePreservedFormAction } from "@/components/ui/use-preserved-form-values";
 import {
   DELIVERY_METHOD_ORDER,
   deliveryMethodLabel,
@@ -78,7 +79,17 @@ export function ClassForm({
     } | null;
   };
 }) {
-  const [state, formAction, pending] = useActionState(action, undefined);
+  const {
+    state,
+    formAction,
+    pending,
+    resetKey,
+    values: submitted,
+  } = usePreservedFormAction(action, {
+    trainingSiteId: values?.trainingSiteId ?? "",
+    hostAgencyId: values?.hostAgencyId ?? "",
+    emsCategoryId: values?.emsCategoryId ?? "",
+  });
   const { setDirty } = useWorkspace();
   useAreaForm(hideSubmit ? FORM_ID : undefined);
   useCloseOnSaved(state?.classId);
@@ -159,10 +170,11 @@ export function ClassForm({
         <div className="field">
           <Label htmlFor="trainingSiteId">Training site</Label>
           <select
+            key={resetKey}
             id="trainingSiteId"
             name="trainingSiteId"
             className="select-input"
-            defaultValue={values?.trainingSiteId ?? ""}
+            defaultValue={submitted.trainingSiteId}
             required
           >
             <option value="" disabled>
@@ -178,10 +190,11 @@ export function ClassForm({
         <div className="field">
           <Label htmlFor="hostAgencyId">Host agency</Label>
           <select
+            key={resetKey}
             id="hostAgencyId"
             name="hostAgencyId"
             className="select-input"
-            defaultValue={values?.hostAgencyId ?? ""}
+            defaultValue={submitted.hostAgencyId}
             required
           >
             <option value="" disabled>
@@ -225,6 +238,7 @@ export function ClassForm({
         <div className="field">
           <Label htmlFor="courseType">Course type</Label>
           <select
+            key={resetKey}
             id="courseType"
             name="courseType"
             className="select-input"
@@ -240,10 +254,11 @@ export function ClassForm({
         <div className="field">
           <Label htmlFor="emsCategoryId">EMS category</Label>
           <select
+            key={resetKey}
             id="emsCategoryId"
             name="emsCategoryId"
             className="select-input"
-            defaultValue={values?.emsCategoryId ?? ""}
+            defaultValue={submitted.emsCategoryId}
           >
             <option value="">No category</option>
             {emsCategories.map((category) => (
@@ -285,6 +300,7 @@ export function ClassForm({
           <input type="hidden" name="mtuManaged" value="false" />
         ) : (
           <MtuUsageFields
+            key={resetKey}
             catalog={mtuCatalog}
             mode="select"
             value={mtuUsage}
