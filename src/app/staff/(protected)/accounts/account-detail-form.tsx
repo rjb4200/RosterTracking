@@ -35,6 +35,12 @@ export function AccountDetailForm({
   } = usePreservedFormAction(accountAction, {
     roleCode: account.roleCodes[0] ?? "",
     isActive: String(account.isActive),
+    displayName: account.displayName,
+    email: account.email ?? "",
+    mtuInstructor: {
+      initial: account.mtuInstructor ? "on" : "",
+      whenAbsent: "clear",
+    },
   });
   return (
     <form action={formAction} className="stack-form">
@@ -44,19 +50,21 @@ export function AccountDetailForm({
         <div className="field">
           <Label htmlFor="displayName">Display name</Label>
           <Input
+            key={resetKey}
             id="displayName"
             name="displayName"
-            defaultValue={account.displayName}
+            defaultValue={submitted.displayName}
             required
           />
         </div>
         <div className="field">
           <Label htmlFor="email">Email (optional)</Label>
           <Input
+            key={resetKey}
             id="email"
             name="email"
             type="email"
-            defaultValue={account.email ?? ""}
+            defaultValue={submitted.email}
           />
         </div>
         <div className="field">
@@ -96,9 +104,10 @@ export function AccountDetailForm({
       </div>
       <Label className="checkbox-field">
         <Input
+          key={resetKey}
           type="checkbox"
           name="mtuInstructor"
-          defaultChecked={account.mtuInstructor}
+          defaultChecked={submitted.mtuInstructor === "on"}
         />
         MTU instructor
       </Label>

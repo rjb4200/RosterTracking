@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -75,9 +75,17 @@ export function ComponentForm({
     pending,
     resetKey,
     values: submitted,
-  } = usePreservedFormAction(action, {
-    trainingCodeId: component?.trainingCodeId ?? "",
-  });
+  } = usePreservedFormAction(
+    action,
+    component
+      ? {
+          trainingCodeId: component.trainingCodeId ?? "",
+          title: component.title ?? "",
+          className: component.className ?? "",
+          lessonPlan: component.lessonPlan ?? "",
+        }
+      : { trainingCodeId: "" },
+  );
   const { setDirty } = useWorkspace();
   useAreaForm(formId);
   useCloseOnSaved(state?.classId);
@@ -99,6 +107,16 @@ export function ComponentForm({
     component?.curriculumChapter ?? "",
   );
   const [lessonPlan, setLessonPlan] = useState(component?.lessonPlan ?? "");
+  // Adding a subject leaves this form open, so clear its drafts once the add
+  // succeeds. Editing an existing subject keeps its values.
+  const added = !component && Boolean(state?.classId);
+  useEffect(() => {
+    if (!added) return;
+    setLessonPlan("");
+    setCurriculumId("");
+    setCurriculumName("");
+    setCurriculumChapter("");
+  }, [added]);
   const chapterOptions = curriculumId
     ? curriculumChapters.filter(
         (chapter) => chapter.curriculumId === curriculumId,
@@ -123,12 +141,14 @@ export function ComponentForm({
         <div className="field">
           <Label htmlFor={`title-${suffix}`}>Subject title</Label>
           <Input
+            key={resetKey}
             id={`title-${suffix}`}
             name="title"
-            defaultValue={component?.title ?? ""}
+            defaultValue={submitted.title ?? ""}
           />
         </div>
         <DurationFields
+          key={resetKey}
           fieldLabel="Credited hours"
           value={creditedHours}
           onChange={setCreditedHours}
@@ -137,6 +157,7 @@ export function ComponentForm({
         <div className="field">
           <Label htmlFor={`startsAt-${suffix}`}>Starts</Label>
           <Input
+            key={resetKey}
             id={`startsAt-${suffix}`}
             name="startsAt"
             type="datetime-local"
@@ -148,6 +169,7 @@ export function ComponentForm({
         <div className="field">
           <Label htmlFor={`endsAt-${suffix}`}>Ends</Label>
           <Input
+            key={resetKey}
             id={`endsAt-${suffix}`}
             name="endsAt"
             type="datetime-local"
@@ -175,9 +197,10 @@ export function ComponentForm({
         <div className="field">
           <Label htmlFor={`className-${suffix}`}>Class name</Label>
           <Input
+            key={resetKey}
             id={`className-${suffix}`}
             name="className"
-            defaultValue={component?.className ?? ""}
+            defaultValue={submitted.className ?? ""}
           />
         </div>
         <CurriculumSelect
@@ -226,6 +249,7 @@ export function ComponentForm({
         <div className="field field-wide">
           <Label htmlFor={`lessonPlan-${suffix}`}>Lesson plan</Label>
           <textarea
+            key={component ? resetKey : undefined}
             id={`lessonPlan-${suffix}`}
             className="search-input"
             name="lessonPlan"

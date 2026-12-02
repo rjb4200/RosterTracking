@@ -43,6 +43,15 @@ export function MtuItemForm({
     values: submitted,
   } = usePreservedFormAction(action, {
     rounding: values?.rounding ?? MTU_ROUNDING_MODES.CEIL,
+    name: values?.name ?? "",
+    unitLabel: values?.unitLabel ?? "",
+    perClassQty: values?.perClassQty ?? "0",
+    perStudentQty: values?.perStudentQty ?? "0",
+    sortOrder: String(values?.sortOrder ?? 0),
+    requiresMileage: {
+      initial: values?.requiresMileage ? "on" : "",
+      whenAbsent: "clear",
+    },
   });
   const [kind, setKind] = useState(values?.kind ?? MTU_CATALOG_KINDS.EQUIPMENT);
 
@@ -67,14 +76,21 @@ export function MtuItemForm({
         </div>
         <div className="field">
           <Label htmlFor="name">Name</Label>
-          <Input id="name" name="name" defaultValue={values?.name} required />
+          <Input
+            key={resetKey}
+            id="name"
+            name="name"
+            defaultValue={submitted.name}
+            required
+          />
         </div>
         {kind === MTU_CATALOG_KINDS.TRANSPORT ? (
           <Label className="checkbox-field field-wide">
             <Input
+              key={resetKey}
               type="checkbox"
               name="requiresMileage"
-              defaultChecked={values?.requiresMileage ?? false}
+              defaultChecked={submitted.requiresMileage === "on"}
             />
             Requires a mileage estimate
           </Label>
@@ -84,33 +100,36 @@ export function MtuItemForm({
             <div className="field">
               <Label htmlFor="unitLabel">Unit label</Label>
               <Input
+                key={resetKey}
                 id="unitLabel"
                 name="unitLabel"
                 placeholder="each, gallon, ..."
-                defaultValue={values?.unitLabel ?? ""}
+                defaultValue={submitted.unitLabel}
                 required
               />
             </div>
             <div className="field">
               <Label htmlFor="perClassQty">Per-class quantity</Label>
               <Input
+                key={resetKey}
                 id="perClassQty"
                 name="perClassQty"
                 type="number"
                 min="0"
                 step="0.01"
-                defaultValue={values?.perClassQty ?? "0"}
+                defaultValue={submitted.perClassQty}
               />
             </div>
             <div className="field">
               <Label htmlFor="perStudentQty">Per-student quantity</Label>
               <Input
+                key={resetKey}
                 id="perStudentQty"
                 name="perStudentQty"
                 type="number"
                 min="0"
                 step="0.01"
-                defaultValue={values?.perStudentQty ?? "0"}
+                defaultValue={submitted.perStudentQty}
               />
             </div>
             <div className="field">
@@ -131,12 +150,13 @@ export function MtuItemForm({
         <div className="field">
           <Label htmlFor="sortOrder">Sort order</Label>
           <Input
+            key={resetKey}
             id="sortOrder"
             name="sortOrder"
             type="number"
             min="0"
             step="1"
-            defaultValue={String(values?.sortOrder ?? 0)}
+            defaultValue={submitted.sortOrder}
           />
         </div>
       </div>
