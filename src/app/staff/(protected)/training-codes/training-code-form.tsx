@@ -59,6 +59,12 @@ export function TrainingCodeForm({
     values: submitted,
   } = usePreservedFormAction(action, {
     externalCertIssuer: values?.externalCertIssuer ?? "",
+    code: values?.code ?? "",
+    title: values?.title ?? "",
+    isPinned: {
+      initial: values?.isPinned ? "on" : "",
+      whenAbsent: "clear",
+    },
   });
   const suffix = values?.id ?? "new";
   const [kind, setKind] = useState(values?.kind ?? "fire");
@@ -93,18 +99,20 @@ export function TrainingCodeForm({
         <div className="field">
           <Label htmlFor={`code-${suffix}`}>Code</Label>
           <Input
+            key={resetKey}
             id={`code-${suffix}`}
             name="code"
-            defaultValue={values?.code}
+            defaultValue={submitted.code}
             required
           />
         </div>
         <div className="field">
           <Label htmlFor={`title-${suffix}`}>Title</Label>
           <Input
+            key={resetKey}
             id={`title-${suffix}`}
             name="title"
-            defaultValue={values?.title}
+            defaultValue={submitted.title}
             required
           />
         </div>
@@ -161,9 +169,10 @@ export function TrainingCodeForm({
       </div>
       <Label className="checkbox-field field-wide">
         <Input
+          key={resetKey}
           type="checkbox"
           name="isPinned"
-          defaultChecked={values?.isPinned ?? false}
+          defaultChecked={submitted.isPinned === "on"}
         />
         Pin to top (listed above a separator)
       </Label>

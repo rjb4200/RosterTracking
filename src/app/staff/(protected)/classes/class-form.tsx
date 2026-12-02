@@ -89,6 +89,17 @@ export function ClassForm({
     trainingSiteId: values?.trainingSiteId ?? "",
     hostAgencyId: values?.hostAgencyId ?? "",
     emsCategoryId: values?.emsCategoryId ?? "",
+    name: values?.name ?? "",
+    courseNumber: values?.courseNumber ?? "",
+    objectives: values?.objectives ?? "",
+    accessPinEnabled: {
+      initial: values?.accessPinEnabled ? "on" : "",
+      whenAbsent: "clear",
+    },
+    issueInternalCert: {
+      initial: values?.issueInternalCert ? "true" : "false",
+      whenAbsent: "clear",
+    },
   });
   const { setDirty } = useWorkspace();
   useAreaForm(hideSubmit ? FORM_ID : undefined);
@@ -129,9 +140,10 @@ export function ClassForm({
         <div className="field">
           <Label htmlFor="name">Class name</Label>
           <Input
+            key={resetKey}
             id="name"
             name="name"
-            defaultValue={values?.name ?? ""}
+            defaultValue={submitted.name}
             placeholder="e.g. EMS Continuing Education"
           />
         </div>
@@ -140,7 +152,7 @@ export function ClassForm({
           <p className="text-muted-foreground">
             Seeds new sessions. Each session can use a different method.
           </p>
-          <div className="checkbox-list">
+          <div className="checkbox-list" key={`delivery-${resetKey}`}>
             {DELIVERY_METHOD_ORDER.map((method) => (
               <Label key={method} className="checkbox-field">
                 <Input
@@ -209,7 +221,7 @@ export function ClassForm({
         </div>
         <fieldset className="field field-wide">
           <legend>Reporting systems</legend>
-          <div className="checkbox-list">
+          <div className="checkbox-list" key={`reporting-${resetKey}`}>
             {reportingSystems.map((system) => (
               <Label key={system.id} className="checkbox-field">
                 <Input
@@ -271,17 +283,19 @@ export function ClassForm({
         <div className="field">
           <Label htmlFor="courseNumber">Course number</Label>
           <Input
+            key={resetKey}
             id="courseNumber"
             name="courseNumber"
-            defaultValue={values?.courseNumber ?? ""}
+            defaultValue={submitted.courseNumber}
           />
         </div>
         <Label className="checkbox-field field-wide">
           <Input
+            key={resetKey}
             type="checkbox"
             name="issueInternalCert"
             value="true"
-            defaultChecked={values?.issueInternalCert ?? true}
+            defaultChecked={submitted.issueInternalCert === "true"}
           />
           Issue a department certificate when the class finalizes
         </Label>
@@ -289,11 +303,12 @@ export function ClassForm({
         <div className="field field-wide">
           <Label htmlFor="objectives">Course description or objectives</Label>
           <textarea
+            key={resetKey}
             id="objectives"
             className="search-input"
             name="objectives"
             rows={2}
-            defaultValue={values?.objectives ?? ""}
+            defaultValue={submitted.objectives}
           />
         </div>
         {hideMtuUsage ? (
@@ -310,7 +325,8 @@ export function ClassForm({
         )}
         <Label className="checkbox-field field-wide">
           <Input
-            defaultChecked={values?.accessPinEnabled ?? false}
+            key={resetKey}
+            defaultChecked={submitted.accessPinEnabled === "on"}
             name="accessPinEnabled"
             type="checkbox"
           />
