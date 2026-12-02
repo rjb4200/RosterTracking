@@ -31,7 +31,11 @@ export function ProfileForm({
 }) {
   const { state, formAction, pending, resetKey } = usePreservedFormAction(
     action,
-    {},
+    {
+      email: values?.email ?? "",
+      ffn: values?.ffn ?? "",
+      emsProviderNumber: values?.emsProviderNumber ?? "",
+    },
   );
   const [email, setEmail] = useState(values?.email ?? "");
   const [ffn, setFfn] = useState(values?.ffn ?? "");
@@ -49,6 +53,7 @@ export function ProfileForm({
       <div className="field">
         <Label htmlFor={`${idPrefix}-email`}>Email</Label>
         <Input
+          key={resetKey}
           id={`${idPrefix}-email`}
           name="email"
           type="email"
@@ -60,6 +65,7 @@ export function ProfileForm({
       <div className="field">
         <Label htmlFor={`${idPrefix}-ffn`}>Firefighter number (FFN)</Label>
         <Input
+          key={resetKey}
           id={`${idPrefix}-ffn`}
           name="ffn"
           onBlur={(event) => {
@@ -92,6 +98,7 @@ export function ProfileForm({
       <div className="field">
         <Label htmlFor={`${idPrefix}-ems`}>State EMS provider number</Label>
         <Input
+          key={resetKey}
           id={`${idPrefix}-ems`}
           name="emsProviderNumber"
           value={emsProviderNumber}
