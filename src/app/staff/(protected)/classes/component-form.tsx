@@ -1,10 +1,11 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { usePreservedFormAction } from "@/components/ui/use-preserved-form-values";
 import {
   chapterTitleForLessonPlan,
   lessonPlanForChapterChange,
@@ -68,7 +69,15 @@ export function ComponentForm({
     formData: FormData,
   ) => Promise<ActionState>;
 }) {
-  const [state, formAction, pending] = useActionState(action, undefined);
+  const {
+    state,
+    formAction,
+    pending,
+    resetKey,
+    values: submitted,
+  } = usePreservedFormAction(action, {
+    trainingCodeId: component?.trainingCodeId ?? "",
+  });
   const { setDirty } = useWorkspace();
   useAreaForm(formId);
   useCloseOnSaved(state?.classId);
@@ -149,10 +158,11 @@ export function ComponentForm({
         <div className="field">
           <Label htmlFor={`trainingCodeId-${suffix}`}>Category</Label>
           <select
+            key={resetKey}
             id={`trainingCodeId-${suffix}`}
             name="trainingCodeId"
             className="select-input"
-            defaultValue={component?.trainingCodeId ?? ""}
+            defaultValue={submitted.trainingCodeId}
           >
             <option value="">No category</option>
             {categoryOptions.map((code) => (
@@ -171,6 +181,7 @@ export function ComponentForm({
           />
         </div>
         <CurriculumSelect
+          key={`curriculum-${resetKey}`}
           id={`curriculumId-${suffix}`}
           curricula={curricula}
           recentCurriculumIds={recentCurriculumIds}
@@ -192,7 +203,7 @@ export function ComponentForm({
         <input type="hidden" name="curriculumId" value={curriculumId} />
         <input type="hidden" name="curriculumName" value={curriculumName} />
         <ChapterSelect
-          key={curriculumId}
+          key={`${curriculumId}-${resetKey}`}
           id={`curriculumChapter-${suffix}`}
           chapters={chapterOptions}
           value={curriculumChapter}

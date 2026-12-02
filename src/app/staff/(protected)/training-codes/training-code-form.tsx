@@ -1,10 +1,11 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { usePreservedFormAction } from "@/components/ui/use-preserved-form-values";
 
 import type { ActionState } from "./actions";
 
@@ -50,7 +51,15 @@ export function TrainingCodeForm({
     mapsToId: string | null;
   };
 }) {
-  const [state, formAction, pending] = useActionState(action, undefined);
+  const {
+    state,
+    formAction,
+    pending,
+    resetKey,
+    values: submitted,
+  } = usePreservedFormAction(action, {
+    externalCertIssuer: values?.externalCertIssuer ?? "",
+  });
   const suffix = values?.id ?? "new";
   const [kind, setKind] = useState(values?.kind ?? "fire");
   const [mapsToId, setMapsToId] = useState(values?.mapsToId ?? "");
@@ -66,6 +75,7 @@ export function TrainingCodeForm({
         <div className="field">
           <Label htmlFor={`kind-${suffix}`}>Category type</Label>
           <select
+            key={resetKey}
             id={`kind-${suffix}`}
             name="kind"
             className="select-input"
@@ -103,10 +113,12 @@ export function TrainingCodeForm({
             External certification
           </Label>
           <select
+            key={resetKey}
             id={`externalCertIssuer-${suffix}`}
             name="externalCertIssuer"
             className="select-input"
-            defaultValue={values?.externalCertIssuer ?? ""}
+            defaultValue={submitted.externalCertIssuer}
+            disabled={pending}
           >
             {EXTERNAL_CERT_ISSUER_OPTIONS.map(([value, label]) => (
               <option key={value} value={value}>
@@ -127,6 +139,7 @@ export function TrainingCodeForm({
             </span>
           </Label>
           <select
+            key={resetKey}
             id={`mapsToId-${suffix}`}
             name="mapsToId"
             className="select-input"

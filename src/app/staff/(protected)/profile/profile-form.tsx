@@ -1,10 +1,11 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { usePreservedFormAction } from "@/components/ui/use-preserved-form-values";
 import { normalizeFfn } from "@/modules/reference/credential-format";
 import {
   INSTRUCTOR_LEVELS,
@@ -28,7 +29,10 @@ export function ProfileForm({
   idPrefix: string;
   heading?: string;
 }) {
-  const [state, formAction, pending] = useActionState(action, undefined);
+  const { state, formAction, pending, resetKey } = usePreservedFormAction(
+    action,
+    {},
+  );
   const [email, setEmail] = useState(values?.email ?? "");
   const [ffn, setFfn] = useState(values?.ffn ?? "");
   const [instructorLevel, setInstructorLevel] = useState(
@@ -70,6 +74,7 @@ export function ProfileForm({
       <div className="field">
         <Label htmlFor={`${idPrefix}-level`}>Fire Instructor level</Label>
         <select
+          key={resetKey}
           id={`${idPrefix}-level`}
           className="select-input"
           name="instructorLevel"
