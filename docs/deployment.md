@@ -6,7 +6,7 @@ target database ledger is in sync, and the environment-specific checks pass.
 
 The operator workflows are:
 
-- `/deploy-dev` — release a reviewed change to the `dev` branch preview.
+- `/deploy-dev` — release a change through a PR into the `dev` branch preview.
 - `/deploy-prod` — promote a verified `dev` release to production.
 
 They are instructions for the release operator, not a replacement for branch
@@ -182,8 +182,9 @@ If a snapshot cannot be taken and verified, production migration must stop.
 
 ## Merge rules
 
-- Feature changes enter `dev` through a reviewed PR.
-- `dev` enters `main` through a reviewed PR.
+- Feature changes enter `dev` through a PR with passing checks.
+- `dev` enters `main` through a PR with passing checks and the maintainer's explicit approval of the production release plan.
+- The deployment commands do not require a separate reviewer or a recorded GitHub approval for this solo-maintainer repository. Honor any GitHub branch protections that are configured.
 - Use **Create a merge commit**. Do not squash or rebase release PRs.
 - Never push directly to `main`.
 - The production migration gate must be green before the merge.
