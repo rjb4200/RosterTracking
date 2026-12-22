@@ -159,7 +159,7 @@ The system SHALL let authorized staff add one or more ordered subject components
 
 ### Requirement: Classes have assigned instructors
 
-The system SHALL let authorized staff assign active staff users as instructors and identify exactly one lead instructor and at most one assistant instructor for each class. Assigning a lead SHALL replace the previous lead. Assigning an assistant SHALL replace any previous assistant. The system SHALL refuse to leave the class without a lead.
+The system SHALL assign active staff as exactly one lead instructor, zero or one assistant instructor, and any number of additional instructors. The assistant SHALL be the second instructor of record on official forms; additional instructors SHALL support class access and reporting without an official form slot. Each person SHALL hold at most one role. Assigning a lead SHALL replace the previous lead. Assigning an assistant SHALL replace the previous assistant. The class SHALL retain a lead.
 
 #### Scenario: Assign a lead instructor
 - **WHEN** staff assign an active instructor as the lead instructor for a class
@@ -173,9 +173,25 @@ The system SHALL let authorized staff assign active staff users as instructors a
 - **WHEN** staff assign an active instructor other than the lead as the assistant instructor for a class
 - **THEN** the instructor assignment is stored as the class assistant instructor
 
+#### Scenario: Add additional instructors
+- **WHEN** staff add instructors beyond the lead and assistant
+- **THEN** the class records them as additional instructors without changing the lead or assistant
+
+#### Scenario: Remove an additional instructor
+- **WHEN** staff remove an additional instructor from an open class
+- **THEN** the class no longer records that instructor and keeps the lead and assistant assignments
+
+#### Scenario: Promote an additional instructor to assistant
+- **WHEN** staff choose an additional instructor as the assistant
+- **THEN** the class records that person as the assistant and no longer counts them as additional
+
 #### Scenario: Refuse to leave the class without a lead
 - **WHEN** staff attempt to clear the lead without selecting a replacement
 - **THEN** the system refuses and keeps the lead assignment
+
+#### Scenario: Reject one person holding two roles
+- **WHEN** staff choose the lead as assistant or additional, or choose the assistant as additional
+- **THEN** the system rejects the change and keeps the roles distinct
 
 ### Requirement: Class lifecycle is controlled
 The system SHALL represent open, finalized, and cancelled class states. It SHALL present authorized operators lifecycle actions in plain operational language, finalize an open class only once its roster is ready and only by its lead instructor, reopen a finalized class only with an authorized reason, and cancel a non-finalized class. A class SHALL be created in the open state and SHALL remain editable while it is open, except where a lifecycle restriction expressly applies.
@@ -423,26 +439,6 @@ The system SHALL keep exactly one lead instructor and zero or one assistant inst
 - **WHEN** authorized staff choose the current lead as the assistant
 - **THEN** the system rejects the change and keeps the roles distinct
 
-### Requirement: Fire reporting and instructor changes require a fire instructor
-
-When authorized staff add the Fire reporting system to a class, or change its assigned lead or assistant while Fire is selected, the system SHALL ensure the resulting assignment set contains at least one fire instructor — a staff member with both a valid FFN (`0000-0000`) and a Fire Instructor certification level (1, 2, or 3) — and SHALL reject the change otherwise. Validation SHALL apply to the assignment set that will exist after the write, not the current set plus the newly selected instructor. This SHALL prevent bypassing the Fire guard through an edit and SHALL prevent a temporary invalid state during a combined change.
-
-#### Scenario: Reject adding Fire with no fire instructor
-- **WHEN** staff add the Fire reporting system to a class whose assigned instructors include no fire instructor
-- **THEN** the system rejects the change and identifies that a fire instructor is required
-
-#### Scenario: Reject removing the only fire instructor
-- **WHEN** staff change or clear the assigned instructor who is the class's only fire instructor while Fire is selected
-- **THEN** the system rejects the change and identifies that a fire instructor is required
-
-#### Scenario: Allow a change that keeps a fire instructor
-- **WHEN** staff change the lead or assistant such that at least one assigned instructor remains a fire instructor
-- **THEN** the system saves the change
-
-#### Scenario: Validate the resulting set
-- **WHEN** staff replace a fire-eligible lead with a non-fire lead while the assistant is not fire-eligible
-- **THEN** the system rejects the change even though the outgoing lead is still assigned at validation time
-
 ### Requirement: A session's KFS-1A method defaults from the class delivery method
 The system SHALL store one method set for the class, derived from the class delivery methods: Classroom marks CR, Hands-On marks HO, and Online marks OL. The class delivery methods SHALL form a non-empty set. Every subject SHALL use the class method set for official output. Staff SHALL NOT set an independent method for an individual subject. When staff change the delivery methods of an open class, every subject's method SHALL update to the new set.
 
@@ -572,3 +568,89 @@ The system SHALL store the selected initial-certification program on the class a
 
 - **WHEN** staff select Fire on an initial-certification program class
 - **THEN** the system rejects the combination
+
+### Requirement: Fire classes require a fire-qualified lead
+
+The system SHALL require a Fire class's lead instructor to be a fire instructor: a staff member with a valid FFN (`0000-0000`) and Fire Instructor level 1, 2, or 3. When Fire is added or a Fire class's instructors change, the system SHALL validate the resulting lead and SHALL reject a non-fire lead even when an assistant or additional instructor is fire-qualified. Assistants and additional instructors MAY be non-fire.
+
+#### Scenario: Reject adding Fire with a non-fire lead
+- **WHEN** staff add the Fire reporting system to a class whose lead is not a fire instructor
+- **THEN** the system rejects the change and identifies that the lead must be a fire instructor
+
+#### Scenario: Allow Fire with a fire-qualified lead
+- **WHEN** staff add Fire to a class whose lead is a fire instructor
+- **THEN** the system saves the change
+
+#### Scenario: Reject replacing the lead with a non-fire instructor
+- **WHEN** staff change a Fire class's lead to an instructor who is not a fire instructor
+- **THEN** the system rejects the change even if an assistant or additional instructor is fire-qualified
+
+#### Scenario: Allow a non-fire assistant or additional instructor
+- **WHEN** staff assign a non-fire instructor as assistant or additional instructor on a Fire class whose lead is fire-qualified
+- **THEN** the system saves the assignment
+
+#### Scenario: Block an existing non-fire lead
+- **WHEN** an open Fire class's lead is not fire-qualified
+- **THEN** the system refuses to save or finalize the class until a fire-qualified lead is selected
+
+### Requirement: Classes record whether an internal certificate is issued
+
+The system SHALL let staff set an internal-certificate flag on a class that controls whether the automatic certificate batch is sent. The flag SHALL default to on, SHALL be editable while the class is open, and SHALL NOT by itself prevent an authorized staff member from sending a certificate to an individual participant.
+
+#### Scenario: Default the flag on
+
+- **WHEN** staff create a class
+- **THEN** the class's internal-certificate flag is on
+
+#### Scenario: Turn automatic certificates off
+
+- **WHEN** staff clear the internal-certificate flag on an open class and save
+- **THEN** the class records that internal certificates are not issued automatically
+
+#### Scenario: Turn automatic certificates on
+
+- **WHEN** staff set the internal-certificate flag on an open class and save
+- **THEN** the class records that internal certificates are issued automatically
+
+#### Scenario: Keep the flag editable while open
+
+- **WHEN** staff change the internal-certificate flag on an open class
+- **THEN** the system saves the change and the class remains open
+
+#### Scenario: Require reopening after finalization
+
+- **WHEN** a class is finalized
+- **THEN** its internal-certificate flag is not editable until the class is reopened
+
+### Requirement: Finalization freezes the class certificate facts
+
+The system SHALL preserve the class's internal-certificate flag and the applicable external certificate issuer in the finalized revision. The applicable issuer SHALL be the selected EMS category's issuer when the class has one, otherwise the first selected Fire subject's issuer. The frozen values SHALL NOT change when the class or its category changes later.
+
+#### Scenario: Freeze the internal-certificate flag
+
+- **WHEN** a class is finalized
+- **THEN** the revision retains the internal-certificate flag that was set at finalization
+
+#### Scenario: Freeze the external issuer
+
+- **WHEN** an EMS class whose category has an AHA external issuer is finalized
+- **THEN** the revision retains AHA as its external certificate issuer
+
+#### Scenario: Later change does not rewrite history
+
+- **WHEN** a class's flag or its category's external issuer changes after finalization
+- **THEN** the existing revision keeps the values captured at finalization
+
+### Requirement: Instructor options identify MTU instructors
+
+The system SHALL identify which instructor options are designated MTU instructors when staff choose a class's lead or assistant instructor.
+
+#### Scenario: Mark a designated MTU instructor
+
+- **WHEN** staff open the class instructor selector and an option is a designated MTU instructor
+- **THEN** that option is identified as an MTU instructor
+
+#### Scenario: Leave other instructors unmarked
+
+- **WHEN** staff open the class instructor selector and an option is not a designated MTU instructor
+- **THEN** that option is not identified as an MTU instructor

@@ -2,7 +2,9 @@
 
 ## Purpose
 Remind the signing instructor, by a daily digest email, about open classes whose final scheduled session has ended and that remain unfinalized, until each class is finalized or cancelled.
+
 ## Requirements
+
 ### Requirement: Overdue open classes are reminded to the signing instructor
 
 The system SHALL, on a daily schedule, identify every class that is still open and whose final scheduled session ended more than 24 hours earlier, and SHALL send one digest email to each class's signing instructor. The digest SHALL name every such class assigned to that instructor, including the class name and its scheduled date, and SHALL link to the class's review screen. The system SHALL not send a reminder before the class's final scheduled session has ended by more than 24 hours.
@@ -45,22 +47,26 @@ The system SHALL include a reopened past class in the daily digest again after i
 
 ### Requirement: The reminder audience is the signing instructor
 
-The system SHALL address an overdue-finalization reminder to the class's lead instructor and a pending-signature reminder to the signer required for that document scope, and SHALL NOT send either reminder to an assigned instructor who is not the responsible signer. When no scope signer resolves for a Fire class, the system SHALL fall back to the class's lead instructor for the finalization reminder.
+The system SHALL address an overdue-finalization reminder to the class's lead instructor and a pending-signature reminder to the recorded legacy signer required for that document scope. It SHALL NOT send either reminder to an assistant or additional instructor who is not the responsible signer. New Fire classes use the lead as the Fire signer, so their lead receives the finalization reminder and no separate Fire-signature reminder is created. A legacy Fire class with a pending Fire attestation SHALL remind its recorded Fire signer. When no scope signer is recorded for a legacy Fire class, the system SHALL fall back to the class's lead instructor for the finalization reminder.
 
 #### Scenario: Signing instructor is reminded
 - **WHEN** an open class is overdue and has no pending attestation
 - **THEN** the class's lead instructor receives the finalization reminder
 
 #### Scenario: Fire signer is reminded to sign
-- **WHEN** a finalized class has a pending `fire` attestation
-- **THEN** the class's Fire signer receives the signature reminder
+- **WHEN** a legacy finalized class has a pending `fire` attestation
+- **THEN** the class's recorded Fire signer receives the signature reminder
 
 #### Scenario: Non-signing instructor is not reminded
-- **WHEN** a class has an assigned instructor who is not the responsible signer for a reminder
+- **WHEN** a class has an assistant or additional instructor who is not the responsible signer for a reminder
 - **THEN** that instructor does not receive the reminder
 
+#### Scenario: New Fire class has one signer
+- **WHEN** a new Fire class is overdue and unfinalized
+- **THEN** the lead receives the finalization reminder and no separate Fire-signature reminder exists
+
 #### Scenario: Fall back to the lead
-- **WHEN** no scope signer resolves for an overdue Fire class
+- **WHEN** no scope signer is recorded for an overdue legacy Fire class
 - **THEN** the class's lead instructor receives the finalization reminder
 
 ### Requirement: Reminder delivery is idempotent per day
@@ -101,11 +107,11 @@ The system SHALL expose the reminder run at a dedicated scheduled endpoint that 
 
 ### Requirement: Pending attestations are reminded until signed or reopened
 
-The system SHALL include a finalized class whose `fire` attestation is pending in the Fire signer's daily digest until the attestation is recorded or the class is reopened. The digest SHALL name the class and identify the Fire signature as the action. A class with no pending required attestation SHALL drop out of later digests. A reopened class SHALL resume reminding only if a scope becomes pending again after a new finalization.
+The system SHALL include a legacy finalized class whose `fire` attestation is pending in the recorded Fire signer's daily digest until the attestation is recorded or the class is reopened. A new Fire class SHALL NOT enter a pending Fire-attestation state because its lead signs both scopes at finalization. The digest SHALL name the class and identify the Fire signature as the action. A class with no pending required attestation SHALL drop out of later digests. A reopened class SHALL resume reminding only if a scope becomes pending again after a new finalization.
 
 #### Scenario: Remind the Fire signer daily
-- **WHEN** a finalized class has a pending `fire` attestation
-- **THEN** the next daily run includes it in the Fire signer's digest
+- **WHEN** a legacy finalized class has a pending `fire` attestation
+- **THEN** the next daily run includes it in the recorded Fire signer's digest
 
 #### Scenario: Drop out after signing
 - **WHEN** the Fire signer records the `fire` attestation
@@ -116,6 +122,9 @@ The system SHALL include a finalized class whose `fire` attestation is pending i
 - **THEN** the pending signature reminder stops until the class is finalized again
 
 #### Scenario: Do not remind a non-signer
-- **WHEN** an assigned instructor is not the Fire signer
+- **WHEN** an assistant or additional instructor is not the Fire signer
 - **THEN** the pending Fire signature is not included in that instructor's digest
 
+#### Scenario: Do not create a new pending Fire state
+- **WHEN** a new Fire class is finalized
+- **THEN** no pending Fire signature reminder is created
