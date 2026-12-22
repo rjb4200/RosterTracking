@@ -26,11 +26,15 @@ When a finalized EMS class's revision has the internal-certificate flag on, the 
 - **THEN** the finalization still succeeds and the failed delivery is recorded
 
 ### Requirement: The certificate email presents the completion
-Each certificate email SHALL address the participant by name, present the course name, the completion date, the class hours, the lead instructor together with any assisting instructors, and the participant's represented agency, and identify that the participant's certificate is attached. For a document that is not labeled as an hours record, the email SHALL state formally that the named participant has completed the course. For a document labeled as an hours record, the email SHALL state that it records the hours the participant completed and is not the official certification.
+Each certificate email SHALL address the participant by name, present the course name, the completion date, the class hours, the lead instructor together with the assistant and any additional instructors, and the participant's represented agency, and identify that the participant's signed certificate is attached. For a document that is not labeled as an hours record, the email SHALL state formally that the named participant has completed the course. For a document labeled as an hours record, the email SHALL state that it records the hours the participant completed and is not the official certification.
 
 #### Scenario: Present the class and instructor facts
 - **WHEN** a certificate email is prepared for a participant
-- **THEN** it shows the course, the completion date, the class hours, and the lead and assisting instructors
+- **THEN** it shows the course, the completion date, the class hours, the lead instructor, the assistant when present, and any additional instructors
+
+#### Scenario: Present a class with no assistant
+- **WHEN** a certificate email is prepared for a class with a lead and only additional instructors
+- **THEN** it lists the lead and the additional instructors without inventing an assistant
 
 #### Scenario: Name the represented agency
 - **WHEN** the participant's attendance recorded a represented agency
